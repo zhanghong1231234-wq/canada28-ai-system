@@ -1,0 +1,84 @@
+"""Read-only Streamlit view of the site's published combination results."""
+import re
+from html.parser import HTMLParser
+
+import requests
+import streamlit as st
+from streamlit_autorefresh import st_autorefresh
+
+SOURCE = "https://canada28-matrix-dual.ornatebasket2.chatgpt.site/guest"
+GROUP = r"(?:小双|小单|大双|大单)"
+
+
+class GuestPage(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.paragraphs = []
+        self.rows = []
+        self.row = None
+        self.field = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "tr":
+            self.row = []
+        if tag == "p" or (tag in ("th", "td") and self.row is not None):
+            self.field = []
+
+    def handle_data(self, value):
+        if self.field is not None:
+            self.field.append(value)
+
+    def handle_endtag(self, tag):
+        if tag in ("p", "th", "td") and self.field is not None:
+            value = " ".join("".join(self.field).split())
+            if tag == "p":
+                self.paragraphs.append(value)
+            elif self.row is not None:
+                self.row.append(value)
+            self.field = None
+        if tag == "tr" and self.row is not None:
+            if len(self.row) == 7 and self.row[0].isdigit():
+                self.rows.append(self.row)
+            self.row = None
+
+
+@st.cache_data(ttl=50, show_spinner=False)
+def load_guest():
+    response = requests.get(SOURCE, timeout=12)
+    response.raise_for_status()
+    response.encoding = "utf-8"
+    page = GuestPage()
+    page.feed(response.text)
+    target = next((p for p in page.paragraphs if re.match(r"目标第 \d+ 期", p)), "")
+    if not target or not page.rows:
+        raise ValueError("开奖来源未返回可识别的公开记录")
+    excluded = next((p for p in page.paragraphs if re.fullmatch(r"杀一组\s+" + GROUP, p)), "")
+    selected = next((p for p in page.paragraphs if re.fullmatch(r"选两组\s+" + GROUP + "、" + GROUP, p)), "")
+    columns = ["期号", "开奖时间（北京）", "三球", "和值", "实际组合", "杀一组", "选两组"]
+    return target, excluded, selected, [dict(zip(columns, row)) for row in page.rows[:50]]
+
+
+st.set_page_config(page_title="Canada28 组合预测", layout="wide")
+st.title("Canada28 组合预测")
+st_autorefresh(interval=60_000, key="guest-refresh")
+
+try:
+    st.session_state["guest_data"] = load_guest()
+except (requests.RequestException, ValueError):
+    if "guest_data" not in st.session_state:
+        st.warning("暂时读不到开奖来源，页面会自动重试。")
+        st.stop()
+    st.warning("同步暂时失败，以下为上次成功读取的记录。")
+
+target, excluded, selected, rows = st.session_state["guest_data"]
+st.caption(target)
+st.subheader("五模型组合预测")
+if excluded and selected:
+    st.write(excluded)
+    st.write(selected)
+else:
+    st.info("本期组合预测暂不可用。")
+
+st.subheader("最近 50 期开奖记录")
+st.caption("✅ 成功 · ❌ 未中 · — 缺少预测存档")
+st.dataframe(rows, hide_index=True, use_container_width=True)
