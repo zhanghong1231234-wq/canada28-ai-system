@@ -37,7 +37,7 @@ class GuestPage(HTMLParser):
                 self.row.append(value)
             self.field = None
         if tag == "tr" and self.row is not None:
-            if len(self.row) == 7 and self.row[0].isdigit():
+            if len(self.row) in (7, 8) and self.row[0].isdigit():
                 self.rows.append(self.row)
             self.row = None
 
@@ -54,8 +54,10 @@ def load_guest():
         raise ValueError("开奖来源未返回可识别的公开记录")
     excluded = next((p for p in page.paragraphs if re.fullmatch(r"杀一组\s+" + GROUP, p)), "")
     selected = next((p for p in page.paragraphs if re.fullmatch(r"选两组\s+" + GROUP + "、" + GROUP, p)), "")
-    columns = ["期号", "开奖时间（北京）", "三球", "和值", "实际组合", "杀一组", "选两组"]
-    return target, excluded, selected, [dict(zip(columns, row)) for row in page.rows[:50]]
+    columns = ["期号", "开奖时间（北京）", "三球", "和值", "实际组合", "杀一组", "选两组", "特码十码"]
+    special = next((p for p in page.paragraphs if re.fullmatch(r"特码十码\s+\d{2}(?:、\d{2}){9}", p)), "")
+    omissions = next((p.removeprefix("和值遗漏 ") for p in page.paragraphs if p.startswith("和值遗漏 ")), "")
+    return target, excluded, selected, special, omissions, [dict(zip(columns, row)) for row in page.rows[:50]]
 
 
 st.set_page_config(page_title="Canada28 组合预测", layout="wide")
@@ -70,7 +72,7 @@ except (requests.RequestException, ValueError):
         st.stop()
     st.warning("同步暂时失败，以下为上次成功读取的记录。")
 
-target, excluded, selected, rows = st.session_state["guest_data"]
+target, excluded, selected, special, omissions, rows = st.session_state["guest_data"]
 st.caption(target)
 st.subheader("五模型组合预测")
 if excluded and selected:
@@ -78,6 +80,19 @@ if excluded and selected:
     st.write(selected)
 else:
     st.info("本期组合预测暂不可用。")
+
+st.subheader("特码十码")
+if special:
+    st.write(special.removeprefix("特码十码 "))
+else:
+    st.info("本期特码十码暂未存档。")
+
+with st.expander("和值遗漏统计（00–27）", expanded=True):
+    if omissions:
+        st.write(omissions)
+        st.caption("≥ 表示连续开奖记录内未见该和值。")
+    else:
+        st.info("暂无遗漏统计。")
 
 st.subheader("最近 50 期开奖记录")
 st.caption("✅ 成功 · ❌ 未中 · — 缺少预测存档")
