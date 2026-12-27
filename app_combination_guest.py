@@ -42,7 +42,7 @@ class GuestPage(HTMLParser):
             self.row = None
 
 
-@st.cache_data(ttl=50, show_spinner=False)
+@st.cache_data(ttl=18, show_spinner=False)
 def load_guest():
     response = requests.get(SOURCE, timeout=12)
     response.raise_for_status()
@@ -62,7 +62,7 @@ def load_guest():
 
 st.set_page_config(page_title="Canada28 组合预测", layout="wide")
 st.title("Canada28 组合预测")
-st_autorefresh(interval=60_000, key="guest-refresh")
+st_autorefresh(interval=20_000, key="guest-refresh")
 
 try:
     st.session_state["guest_data"] = load_guest()
