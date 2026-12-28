@@ -7,6 +7,7 @@ import streamlit as st
 from streamlit_autorefresh import st_autorefresh
 
 SOURCE = "https://canada28-matrix-dual.ornatebasket2.chatgpt.site/guest"
+ARCHIVE_SOURCE = SOURCE.removesuffix("/guest") + "/api/v1/predictions?view=exclusion-streaks"
 GROUP = r"(?:小双|小单|大双|大单)"
 
 
@@ -58,6 +59,17 @@ def load_guest():
     special = next((p for p in page.paragraphs if re.fullmatch(r"特码十码\s+\d{2}(?:、\d{2}){9}", p)), "")
     omissions = next((p.removeprefix("和值遗漏 ") for p in page.paragraphs if p.startswith("和值遗漏 ")), "")
     return target, excluded, selected, special, omissions, [dict(zip(columns, row)) for row in page.rows[:50]]
+
+
+@st.cache_data(ttl=18, show_spinner=False)
+def load_streak_archive():
+    response = requests.get(ARCHIVE_SOURCE, timeout=8)
+    response.raise_for_status()
+    payload = response.json()
+    windows = payload.get("windows")
+    if not isinstance(windows, list) or not windows:
+        raise ValueError("缺少历史连错区间")
+    return payload["latest_draw_issue"], windows
 
 
 def exclusion_stats(rows):
@@ -138,6 +150,24 @@ with st.expander("杀一组历史统计", expanded=True):
         f' · 区间最长连错 {stats["longest_misses"]} 期'
     )
     st.caption("连错按开奖前存档的杀组结果计算。连输包含开 13、14 或杀错，同一期计一次。缺期或无法核对会中断统计。")
+
+with st.expander("历史最长连错／连输（1,000 期以上）", expanded=True):
+    try:
+        archive_issue, windows = load_streak_archive()
+    except (requests.RequestException, ValueError, KeyError):
+        st.info("暂时读不到长期预测存档。")
+    else:
+        st.caption(f"统计截至第 {archive_issue} 期。仅核对有原始杀组预测和实际和值的记录。")
+        st.dataframe([
+            {
+                "范围": f'近 {row["window"]:,} 期' if row["window"] else "全部可用存档",
+                "可核对期数": row["checked"],
+                "首末可核对期号": f'{row["first"]}–{row["last"]}' if row["checked"] else "—",
+                "最长连错": f'{row["longestMiss"]} 期' if row["checked"] else "—",
+                "最长连输": f'{row["longestLoss"]} 期' if row["checked"] else "—",
+            }
+            for row in windows
+        ], hide_index=True, use_container_width=True)
 
 st.subheader("特码十码")
 if special:
