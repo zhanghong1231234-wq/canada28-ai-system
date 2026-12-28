@@ -61,9 +61,11 @@ def load_guest():
 
 
 def exclusion_stats(rows):
-    counts = dict(wins=0, losses=0, misses=0, unknown=0, sum13=0, sum14=0, current=0, longest=0)
+    counts = dict(wins=0, losses=0, misses=0, unknown=0, sum13=0, sum14=0, current=0, longest=0, current_misses=0, longest_misses=0)
     previous_issue = None
     streak = 0
+    miss_streak = 0
+    latest_is_verified = False
     marked = []
     for row in sorted(rows, key=lambda item: int(item["期号"])):
         issue = int(row["期号"])
@@ -71,7 +73,14 @@ def exclusion_stats(rows):
         mark = row["杀一组"]
         counts["sum13"] += total == "13"
         counts["sum14"] += total == "14"
-        counts["misses"] += mark.startswith("❌") and "补算" not in mark
+        latest_is_verified = mark.startswith(("✅", "❌")) and "补算" not in mark
+        missed = latest_is_verified and mark.startswith("❌")
+        counts["misses"] += missed
+        if missed:
+            miss_streak = miss_streak + 1 if previous_issue == issue - 1 else 1
+            counts["longest_misses"] = max(counts["longest_misses"], miss_streak)
+        else:
+            miss_streak = 0
         if total in ("13", "14"):
             outcome = "❌ 开 " + total
         elif "补算" not in mark and mark.startswith("❌"):
@@ -90,6 +99,7 @@ def exclusion_stats(rows):
         previous_issue = issue
         marked.append({**row, "杀一组输赢": outcome})
     counts["current"] = None if marked and marked[-1]["杀一组输赢"] == "—" else streak
+    counts["current_misses"] = miss_streak if latest_is_verified else None
     return counts, marked[::-1]
 
 
@@ -122,7 +132,12 @@ with st.expander("杀一组历史统计", expanded=True):
     )
     st.write(f'当前连续输 {current} · 区间最长连输 {stats["longest"]} 期')
     st.write(f'杀错 {stats["misses"]} 期 · 开 13 共 {stats["sum13"]} 期 · 开 14 共 {stats["sum14"]} 期')
-    st.caption("开 13、14 或杀错计一次输。缺期或无法核对会中断连输统计。")
+    current_misses = stats["current_misses"]
+    st.write(
+        f'当前连错 {str(current_misses) + " 期" if current_misses is not None else "未确认"}'
+        f' · 区间最长连错 {stats["longest_misses"]} 期'
+    )
+    st.caption("连错按开奖前存档的杀组结果计算。连输包含开 13、14 或杀错，同一期计一次。缺期或无法核对会中断统计。")
 
 st.subheader("特码十码")
 if special:
