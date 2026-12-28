@@ -60,6 +60,39 @@ def load_guest():
     return target, excluded, selected, special, omissions, [dict(zip(columns, row)) for row in page.rows[:50]]
 
 
+def exclusion_stats(rows):
+    counts = dict(wins=0, losses=0, misses=0, unknown=0, sum13=0, sum14=0, current=0, longest=0)
+    previous_issue = None
+    streak = 0
+    marked = []
+    for row in sorted(rows, key=lambda item: int(item["期号"])):
+        issue = int(row["期号"])
+        total = row["和值"]
+        mark = row["杀一组"]
+        counts["sum13"] += total == "13"
+        counts["sum14"] += total == "14"
+        counts["misses"] += mark.startswith("❌") and "补算" not in mark
+        if total in ("13", "14"):
+            outcome = "❌ 开 " + total
+        elif "补算" not in mark and mark.startswith("❌"):
+            outcome = "❌ 杀错"
+        elif "补算" not in mark and mark.startswith("✅"):
+            outcome = "✅ 杀对"
+        else:
+            outcome = "—"
+        if outcome.startswith("❌"):
+            counts["losses"] += 1
+            streak = streak + 1 if previous_issue == issue - 1 else 1
+            counts["longest"] = max(counts["longest"], streak)
+        else:
+            streak = 0
+            counts["wins" if outcome.startswith("✅") else "unknown"] += 1
+        previous_issue = issue
+        marked.append({**row, "杀一组输赢": outcome})
+    counts["current"] = None if marked and marked[-1]["杀一组输赢"] == "—" else streak
+    return counts, marked[::-1]
+
+
 st.set_page_config(page_title="Canada28 组合预测", layout="wide")
 st.title("Canada28 组合预测")
 st_autorefresh(interval=20_000, key="guest-refresh")
@@ -81,6 +114,16 @@ if excluded and selected:
 else:
     st.info("本期组合预测暂不可用。")
 
+stats, marked_rows = exclusion_stats(rows)
+with st.expander("杀一组历史统计", expanded=True):
+    current = stats["current"] if stats["current"] is not None else "未确认"
+    st.write(
+        f'最近 {len(rows)} 期 · 输 {stats["losses"]} 期 · 赢 {stats["wins"]} 期 · 未核对 {stats["unknown"]} 期'
+    )
+    st.write(f'当前连续输 {current} · 区间最长连输 {stats["longest"]} 期')
+    st.write(f'杀错 {stats["misses"]} 期 · 开 13 共 {stats["sum13"]} 期 · 开 14 共 {stats["sum14"]} 期')
+    st.caption("开 13、14 或杀错计一次输。缺期或无法核对会中断连输统计。")
+
 st.subheader("特码十码")
 if special:
     st.write(special.removeprefix("特码十码 "))
@@ -96,4 +139,4 @@ with st.expander("和值遗漏统计（00–27）", expanded=True):
 
 st.subheader("最近 50 期开奖记录")
 st.caption("✅ 成功 · ❌ 未中 · — 缺少预测存档")
-st.dataframe(rows, hide_index=True, use_container_width=True)
+st.dataframe(marked_rows, hide_index=True, use_container_width=True)
