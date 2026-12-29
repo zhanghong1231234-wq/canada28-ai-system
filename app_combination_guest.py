@@ -69,7 +69,7 @@ def load_streak_archive():
     windows = payload.get("windows")
     if not isinstance(windows, list) or not windows:
         raise ValueError("缺少历史连错区间")
-    return payload["latest_draw_issue"], windows
+    return payload["latest_draw_issue"], windows, payload.get("days", [])
 
 
 def exclusion_stats(rows):
@@ -151,9 +151,10 @@ with st.expander("杀一组历史统计", expanded=True):
     )
     st.caption("连错按开奖前存档的杀组结果计算。连输包含开 13、14 或杀错，同一期计一次。缺期或无法核对会中断统计。")
 
+daily = []
 with st.expander("历史最长连错／连输（1,000 期以上）", expanded=True):
     try:
-        archive_issue, windows = load_streak_archive()
+        archive_issue, windows, daily = load_streak_archive()
     except (requests.RequestException, ValueError, KeyError):
         st.info("暂时读不到长期预测存档。")
     else:
@@ -168,6 +169,24 @@ with st.expander("历史最长连错／连输（1,000 期以上）", expanded=Tr
             }
             for row in windows
         ], hide_index=True, use_container_width=True)
+
+if daily:
+    with st.expander("每日最长连续错（北京时间）", expanded=True):
+        by_day = {row["day"]: row for row in daily}
+        day = st.selectbox("查看日期", list(by_day))
+        day_stats = by_day[day]
+        st.caption(f'{day} · 可核对 {day_stats["checked"]} 期。每个北京时间自然日单独统计。')
+        details = []
+        for label, key in (("只算杀错", "miss"), ("杀错或开 13、14", "loss")):
+            streak = day_stats[key]
+            for period in streak["periods"] or [None]:
+                details.append({
+                    "规则": label,
+                    "最长连续错": f'{streak["longest"]} 期',
+                    "开奖时段（北京）": f'{period["start"]}–{period["end"]}' if period else "—",
+                    "期号": f'{period["first"]}–{period["last"]}' if period else "—",
+                })
+        st.dataframe(details, hide_index=True, use_container_width=True)
 
 st.subheader("特码十码")
 if special:
