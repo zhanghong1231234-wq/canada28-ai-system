@@ -72,6 +72,17 @@ def load_streak_archive():
     return payload["latest_draw_issue"], windows, payload.get("days", [])
 
 
+@st.cache_data(ttl=18, show_spinner=False)
+def load_afternoon_simulation():
+    response = requests.get(
+        SOURCE.removesuffix("/guest") + "/api/v1/predictions",
+        params={"view": "afternoon-simulation"},
+        timeout=8,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
 def exclusion_stats(rows):
     counts = dict(wins=0, losses=0, misses=0, unknown=0, sum13=0, sum14=0, current=0, longest=0, current_misses=0, longest_misses=0)
     previous_issue = None
@@ -135,6 +146,43 @@ if excluded and selected:
     st.write(selected)
 else:
     st.info("本期组合预测暂不可用。")
+
+with st.expander("杀一组模拟器 · 每天 13:00–19:00", expanded=True):
+    st.caption(
+        "北京时间。每天从 3,000 元起算，三组各 100 元，13、14 各 20 元，每期 340 元。"
+        "开 13、14 时对应组合只退本金。按开奖时间归档，小时之间结转余额。"
+    )
+    try:
+        afternoon = load_afternoon_simulation()
+    except (requests.RequestException, ValueError):
+        st.info("模拟存档暂时不可用，页面会自动重试。")
+    else:
+        status = {
+            "waiting": "等待 13:00 自动开始",
+            "active": "模拟进行中",
+            "stopped": "余额不足，已停止",
+            "closed": "今日时段已结束",
+        }[afternoon["status"]]
+        st.write(f'{afternoon["day"]} · {status}')
+        if not afternoon["synced"]:
+            st.warning(f'开奖暂未同步，以下数据截至第 {afternoon["latest_draw_issue"]} 期。')
+        if afternoon["stoppedAt"] is not None:
+            st.caption(f'第 {afternoon["stoppedAt"]} 期余额不足。')
+        st.write(
+            f'当日净盈亏 {afternoon["net"] / 100:+,.2f} 元 · '
+            f'总流水 {afternoon["flow"] / 100:,.2f} 元 · '
+            f'结算余额 {afternoon["balance"] / 100:,.2f} 元'
+        )
+        st.dataframe([
+            {
+                "时段（北京）": f'{row["hour"]:02}:00–{row["hour"] + 1:02}:00',
+                "已结算": row["settled"],
+                "缺预测": row["missing"],
+                "流水（元）": f'{row["flow"] / 100:,.2f}',
+                "净盈亏（元）": f'{row["net"] / 100:+,.2f}',
+            }
+            for row in afternoon["hours"]
+        ], hide_index=True, use_container_width=True)
 
 stats, marked_rows = exclusion_stats(rows)
 with st.expander("杀一组历史统计", expanded=True):
