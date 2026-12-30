@@ -150,7 +150,7 @@ else:
 with st.expander("杀一组模拟器 · 每天 13:00–19:00", expanded=True):
     st.caption(
         "北京时间。每天从 3,000 元起算，三组各 100 元，13、14 各 20 元，每期 340 元。"
-        "开 13、14 时对应组合只退本金。按开奖时间归档，小时之间结转余额。"
+        "开 13、14 时对应组合只退本金。杀对继续，杀错暂停，观察到杀对后从下一期恢复。按开奖时间归档，小时之间结转余额。"
     )
     try:
         afternoon = load_afternoon_simulation()
@@ -160,6 +160,7 @@ with st.expander("杀一组模拟器 · 每天 13:00–19:00", expanded=True):
         status = {
             "waiting": "等待 13:00 自动开始",
             "active": "模拟进行中",
+            "watching": "已暂停，等待杀对后恢复",
             "stopped": "余额不足，已停止",
             "closed": "今日时段已结束",
         }[afternoon["status"]]
@@ -177,6 +178,7 @@ with st.expander("杀一组模拟器 · 每天 13:00–19:00", expanded=True):
             {
                 "时段（北京）": f'{row["hour"]:02}:00–{row["hour"] + 1:02}:00',
                 "已结算": row["settled"],
+                "暂停观察": row.get("paused"),
                 "缺预测": row["missing"],
                 "流水（元）": f'{row["flow"] / 100:,.2f}',
                 "净盈亏（元）": f'{row["net"] / 100:+,.2f}',
