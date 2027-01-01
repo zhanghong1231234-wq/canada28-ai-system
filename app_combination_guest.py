@@ -56,9 +56,11 @@ def load_guest():
     excluded = next((p for p in page.paragraphs if re.fullmatch(r"杀一组\s+" + GROUP, p)), "")
     selected = next((p for p in page.paragraphs if re.fullmatch(r"选两组\s+" + GROUP + "、" + GROUP, p)), "")
     columns = ["期号", "开奖时间（北京）", "三球", "和值", "实际组合", "杀一组", "选两组", "特码十码"]
+    joint = next((p for p in page.paragraphs if p.startswith("杀大小＋杀组合 ")), "")
+    columns.append("杀大小＋杀组合")
     special = next((p for p in page.paragraphs if re.fullmatch(r"特码十码\s+\d{2}(?:、\d{2}){9}", p)), "")
     omissions = next((p.removeprefix("和值遗漏 ") for p in page.paragraphs if p.startswith("和值遗漏 ")), "")
-    return target, excluded, selected, special, omissions, [dict(zip(columns, row)) for row in page.rows[:50]]
+    return target, excluded, selected, special, omissions, joint, [dict(zip(columns, row)) for row in page.rows[:50]]
 
 
 @st.cache_data(ttl=18, show_spinner=False)
@@ -138,9 +140,14 @@ except (requests.RequestException, ValueError):
         st.stop()
     st.warning("同步暂时失败，以下为上次成功读取的记录。")
 
-target, excluded, selected, special, omissions, rows = st.session_state["guest_data"]
+guest_data = st.session_state["guest_data"]
+if len(guest_data) == 6:
+    guest_data = (*guest_data[:-1], "", guest_data[-1])
+target, excluded, selected, special, omissions, joint, rows = guest_data
 st.caption(target)
 st.subheader("五模型组合预测")
+if joint:
+    st.write(joint)
 if excluded and selected:
     st.write(excluded)
     st.write(selected)
